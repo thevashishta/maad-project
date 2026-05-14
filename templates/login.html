@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAAD Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-shell">
+    <main class="login-panel card">
+        <p class="eyebrow">Security Operations</p>
+        <h1>MAAD Analyst Login</h1>
+        <p class="muted">Use the seeded demo account to enter the dashboard.</p>
+
+        {% if error %}
+        <div class="notice error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" class="login-form">
+            <label>
+                <span>Username</span>
+                <input type="text" name="username" placeholder="admin" required>
+            </label>
+
+            <label>
+                <span>Password</span>
+                <input type="password" name="password" placeholder="1234" required>
+            </label>
+
+            <button type="submit" class="btn btn-primary">Login</button>
+        </form>
+
+        <p class="hint">Demo credentials: <strong>admin / 1234</strong></p>
+    </main>
+</body>
+</html>

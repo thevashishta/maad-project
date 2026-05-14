@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Threats</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="simple-page">
+    <main class="simple-layout">
+        <a href="/dashboard" class="back-link">Back to dashboard</a>
+        <section class="card">
+            <p class="eyebrow">Threat Guide</p>
+            <h1>What MAAD Flags</h1>
+            <div class="info-grid">
+                <article>
+                    <h3>PCAP</h3>
+                    <p>Counts unique source IPs, DNS activity, clear-text HTTP traffic, and traffic spikes consistent with phishing or DDoS behavior.</p>
+                </article>
+                <article>
+                    <h3>APK</h3>
+                    <p>Reviews dangerous permissions, embedded URLs, suspicious keywords, high entropy, and modded filenames to estimate malware risk.</p>
+                </article>
+                <article>
+                    <h3>Process Monitor</h3>
+                    <p>Collects executable launches from CSV exports so you can spot suspicious execution chains quickly.</p>
+                </article>
+                <article>
+                    <h3>Registry</h3>
+                    <p>Highlights autorun-style keys that may suggest persistence.</p>
+                </article>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

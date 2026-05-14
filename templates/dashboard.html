@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAAD SOC Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="app-shell">
+    <aside class="sidebar">
+        <div>
+            <p class="eyebrow">Mobile App</p>
+            <h1>MAAD Console</h1>
+            <p class="sidebar-copy">Monitor APK, PCAP, process, and registry artifacts from one place.</p>
+        </div>
+
+        <nav class="nav-links">
+            <a class="nav-link active" href="/dashboard"><i class="fa-solid fa-chart-line"></i> Dashboard</a>
+            <a class="nav-link" href="/threats"><i class="fa-solid fa-bug"></i> Threats</a>
+            <a class="nav-link" href="/logs_page"><i class="fa-solid fa-file-lines"></i> Logs</a>
+            <a class="nav-link" href="/reports"><i class="fa-solid fa-file-arrow-down"></i> Reports</a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <p>Signed in as <strong>{{ session.user }}</strong></p>
+            <a href="/logout" class="btn btn-secondary">Logout</a>
+        </div>
+    </aside>
+
+    <main class="main">
+        <section class="hero card hero-card">
+            <div>
+                <p class="eyebrow">SOC Overview</p>
+                <h2>Threat posture is <span class="status {{ data.level|lower }}">{{ data.level }}</span></h2>
+                <p class="muted">Upload forensic inputs below and the dashboard will score suspicious network, permission, process, and registry activity.</p>
+            </div>
+            <div class="hero-risk">
+                <span>Risk Score</span>
+                <strong>{{ data.risk }}</strong>
+            </div>
+        </section>
+
+        <section class="grid stats-grid">
+            <article class="card stat-card">
+                <span class="stat-label">Analyzed Files</span>
+                <strong>{{ data.files|length }}</strong>
+                <p>{{ data.files|join(", ") if data.files else "Waiting for uploads" }}</p>
+            </article>
+            <article class="card stat-card">
+                <span class="stat-label">Unique IPs</span>
+                <strong>{{ data.ip_count }}</strong>
+                <p>Suspicious source tracking from PCAP traffic.</p>
+            </article>
+            <article class="card stat-card">
+                <span class="stat-label">Indicators</span>
+                <strong>{{ data.indicator_count }}</strong>
+                <p>Domains, permissions, URLs, and persistence entries.</p>
+            </article>
+            <article class="card stat-card">
+                <span class="stat-label">HTTP Events</span>
+                <strong>{{ data.http }}</strong>
+                <p>Observed clear-text web traffic volume.</p>
+            </article>
+        </section>
+
+        <section class="grid content-grid">
+            <article class="card">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Upload</p>
+                        <h3>Analyze Artifacts</h3>
+                    </div>
+                </div>
+
+                <form action="/analyze" method="post" enctype="multipart/form-data" class="upload-form">
+                    <label class="upload-dropzone" for="file">
+                        <input id="file" type="file" name="file" multiple accept=".pcap,.apk,.csv,.txt">
+                        <span><i class="fa-solid fa-cloud-arrow-up"></i> Drop files here or click to browse</span>
+                        <small>Supported: .pcap, .apk, .csv, .txt</small>
+                    </label>
+                    <button class="btn btn-primary" type="submit">Run Analysis</button>
+                </form>
+            </article>
+
+            <article class="card">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Live Feed</p>
+                        <h3>Threat Activity</h3>
+                    </div>
+                </div>
+                <canvas id="chart"></canvas>
+            </article>
+        </section>
+
+        <section class="grid content-grid">
+            <article class="card">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Alerts</p>
+                        <h3>Detection Results</h3>
+                    </div>
+                </div>
+                <ul class="list">
+                    {% for a in data.alerts %}
+                    <li class="list-item alert-item">{{ a }}</li>
+                    {% endfor %}
+                </ul>
+            </article>
+
+            <article class="card">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">Indicators</p>
+                        <h3>Recent Findings</h3>
+                    </div>
+                </div>
+                <ul class="list">
+                    {% for item in data.dns %}
+                    <li class="list-item">{{ item }}</li>
+                    {% else %}
+                    <li class="list-item muted">No indicators yet.</li>
+                    {% endfor %}
+                </ul>
+            </article>
+        </section>
+
+        <section class="card">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">Telemetry</p>
+                    <h3>Live Logs</h3>
+                </div>
+            </div>
+            <ul id="logBox" class="list list-logs"></ul>
+        </section>
+    </main>
+
+    <script>
+    const chartData = {
+        labels: [],
+        datasets: [{
+            label: "Threat Activity",
+            data: [],
+            borderColor: "#ff7a18",
+            backgroundColor: "rgba(255, 122, 24, 0.18)",
+            tension: 0.35,
+            fill: true
+        }]
+    };
+
+    const chart = new Chart(document.getElementById("chart"), {
+        type: "line",
+        data: chartData,
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    labels: { color: "#f7f4ea" }
+                }
+            },
+            scales: {
+                x: { ticks: { color: "#f7f4ea" }, grid: { color: "rgba(247,244,234,0.08)" } },
+                y: { ticks: { color: "#f7f4ea" }, grid: { color: "rgba(247,244,234,0.08)" } }
+            }
+        }
+    });
+
+    async function refreshLogs() {
+        const response = await fetch("/logs");
+        const contentType = response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+            window.location.href = "/login";
+            return;
+        }
+
+        const logs = await response.json();
+        const box = document.getElementById("logBox");
+        box.innerHTML = "";
+
+        if (!logs.length) {
+            const item = document.createElement("li");
+            item.className = "list-item muted";
+            item.textContent = "No live log entries yet.";
+            box.appendChild(item);
+        }
+
+        logs.forEach((entry) => {
+            const item = document.createElement("li");
+            item.className = "list-item";
+            item.textContent = entry;
+            box.appendChild(item);
+        });
+
+        chartData.labels.push(new Date().toLocaleTimeString());
+        chartData.datasets[0].data.push(logs.length);
+
+        if (chartData.labels.length > 10) {
+            chartData.labels.shift();
+            chartData.datasets[0].data.shift();
+        }
+
+        chart.update();
+    }
+
+    refreshLogs();
+    setInterval(refreshLogs, 2000);
+    </script>
+</body>
+</html>

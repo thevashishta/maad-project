@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logs</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="simple-page">
+    <main class="simple-layout">
+        <a href="/dashboard" class="back-link">Back to dashboard</a>
+        <section class="card">
+            <p class="eyebrow">Streaming Output</p>
+            <h1>Live Analysis Logs</h1>
+            <ul id="logBox" class="list list-logs"></ul>
+        </section>
+    </main>
+
+    <script>
+    async function refreshLogs() {
+        const response = await fetch("/logs");
+        const contentType = response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+            window.location.href = "/login";
+            return;
+        }
+
+        const logs = await response.json();
+        const box = document.getElementById("logBox");
+        box.innerHTML = "";
+
+        if (!logs.length) {
+            const item = document.createElement("li");
+            item.className = "list-item muted";
+            item.textContent = "No log events yet.";
+            box.appendChild(item);
+        }
+
+        logs.forEach((entry) => {
+            const item = document.createElement("li");
+            item.className = "list-item";
+            item.textContent = entry;
+            box.appendChild(item);
+        });
+    }
+
+    refreshLogs();
+    setInterval(refreshLogs, 2000);
+    </script>
+</body>
+</html>
