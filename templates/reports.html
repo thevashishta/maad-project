@@ -15,7 +15,25 @@
         <section class="card">
             <p class="eyebrow">Exports</p>
             <h1>Reports</h1>
-            <p class="muted">Download the sample PDF report bundled with the project.</p>
+            <p class="muted">Download a PDF generated from the latest analysis results in this session.</p>
+            <div class="report-summary">
+                <article>
+                    <span class="stat-label">Risk Score</span>
+                    <strong>{{ data.risk }}</strong>
+                </article>
+                <article>
+                    <span class="stat-label">Risk Level</span>
+                    <strong class="status {{ data.level|lower }}">{{ data.level }}</strong>
+                </article>
+                <article>
+                    <span class="stat-label">Alerts</span>
+                    <strong>{{ data.alerts|length }}</strong>
+                </article>
+                <article>
+                    <span class="stat-label">Detected IPs</span>
+                    <strong>{{ data.ip_count }}</strong>
+                </article>
+            </div>
             {% if report_available %}
             <a href="/report.pdf" class="btn btn-primary">Download Report</a>
             {% else %}

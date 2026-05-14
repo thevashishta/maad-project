@@ -79,9 +79,10 @@
 
                 <form action="/analyze" method="post" enctype="multipart/form-data" class="upload-form">
                     <label class="upload-dropzone" for="file">
-                        <input id="file" type="file" name="file" multiple accept=".pcap,.apk,.csv,.txt">
+                        <input id="file" type="file" name="file" multiple accept=".pcap,.pcapng,.apk,.csv,.txt">
                         <span><i class="fa-solid fa-cloud-arrow-up"></i> Drop files here or click to browse</span>
-                        <small>Supported: .pcap, .apk, .csv, .txt</small>
+                        <small>Supported: .pcap, .pcapng, .apk, .csv, .txt</small>
+                        <small id="selectedFiles" class="selected-files">No files selected</small>
                     </label>
                     <button class="btn btn-primary" type="submit">Run Analysis</button>
                 </form>
@@ -159,6 +160,7 @@
         data: chartData,
         options: {
             responsive: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: {
                     labels: { color: "#f7f4ea" }
@@ -172,42 +174,53 @@
     });
 
     async function refreshLogs() {
-        const response = await fetch("/logs");
-        const contentType = response.headers.get("content-type") || "";
+        try {
+            const response = await fetch("/logs", { cache: "no-store" });
+            const contentType = response.headers.get("content-type") || "";
 
-        if (!contentType.includes("application/json")) {
-            window.location.href = "/login";
-            return;
+            if (!contentType.includes("application/json")) {
+                window.location.href = "/login";
+                return;
+            }
+
+            const logs = await response.json();
+            const box = document.getElementById("logBox");
+            box.innerHTML = "";
+
+            if (!logs.length) {
+                const item = document.createElement("li");
+                item.className = "list-item muted";
+                item.textContent = "No live log entries yet.";
+                box.appendChild(item);
+            }
+
+            logs.forEach((entry) => {
+                const item = document.createElement("li");
+                item.className = "list-item";
+                item.textContent = entry;
+                box.appendChild(item);
+            });
+
+            chartData.labels.push(new Date().toLocaleTimeString());
+            chartData.datasets[0].data.push(logs.length);
+
+            if (chartData.labels.length > 10) {
+                chartData.labels.shift();
+                chartData.datasets[0].data.shift();
+            }
+
+            chart.update();
+        } catch (error) {
+            console.warn("Log refresh failed", error);
         }
-
-        const logs = await response.json();
-        const box = document.getElementById("logBox");
-        box.innerHTML = "";
-
-        if (!logs.length) {
-            const item = document.createElement("li");
-            item.className = "list-item muted";
-            item.textContent = "No live log entries yet.";
-            box.appendChild(item);
-        }
-
-        logs.forEach((entry) => {
-            const item = document.createElement("li");
-            item.className = "list-item";
-            item.textContent = entry;
-            box.appendChild(item);
-        });
-
-        chartData.labels.push(new Date().toLocaleTimeString());
-        chartData.datasets[0].data.push(logs.length);
-
-        if (chartData.labels.length > 10) {
-            chartData.labels.shift();
-            chartData.datasets[0].data.shift();
-        }
-
-        chart.update();
     }
+
+    document.getElementById("file").addEventListener("change", (event) => {
+        const names = Array.from(event.target.files).map((file) => file.name);
+        document.getElementById("selectedFiles").textContent = names.length
+            ? names.join(", ")
+            : "No files selected";
+    });
 
     refreshLogs();
     setInterval(refreshLogs, 2000);

@@ -1,6 +1,8 @@
-from flask import Flask, render_template, request, redirect, session, jsonify, send_file, abort
+from flask import Flask, render_template, request, redirect, session, jsonify, send_file
 import os, sqlite3
 import uuid
+from io import BytesIO
+from html import escape
 from werkzeug.utils import secure_filename
 from analyzer import *
 
@@ -48,6 +50,8 @@ def normalize_result(data):
     result["files"] = list(result.get("files", []))
     result["ip_count"] = result.get("ip_count") or len(dict.fromkeys(result["ips"]))
     result["indicator_count"] = result.get("indicator_count") or len(dict.fromkeys(result["dns"]))
+    result["risk"] = min(max(int(result.get("risk", 0) or 0), 0), 100)
+    result["level"] = result.get("level") or classify_risk(result["risk"])
 
     return result
 
@@ -114,6 +118,48 @@ def set_last_result(result):
     log_key = session.get("log_key")
     if log_key:
         last_results[log_key] = normalize_result(result)
+
+
+def merge_scan_result(result, scan):
+    result["ips"] += scan.get("ips", [])
+    result["dns"] += scan.get("urls", []) + scan.get("indicators", [])
+    result["alerts"] += scan.get("alerts", [])
+    result["risk"] += scan.get("risk", 0)
+
+
+def generate_pdf_report(result):
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter, title="MAAD Analysis Report")
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("MAAD Malware Analysis Report", styles["Title"]),
+        Spacer(1, 12),
+        Paragraph(f"Risk Score: {result['risk']}", styles["Normal"]),
+        Paragraph(f"Risk Level: {escape(result['level'])}", styles["Normal"]),
+        Paragraph(f"Analyzed Files: {escape(', '.join(result['files']) if result['files'] else 'None')}", styles["Normal"]),
+        Paragraph(f"HTTP Events: {result['http']}", styles["Normal"]),
+        Spacer(1, 12),
+        Paragraph("Alerts", styles["Heading2"]),
+    ]
+
+    for alert in result["alerts"] or ["No alerts recorded."]:
+        story.append(Paragraph(f"- {escape(str(alert))}", styles["Normal"]))
+
+    story += [Spacer(1, 12), Paragraph("Detected IPs", styles["Heading2"])]
+    for ip in result["ips"] or ["No IP indicators recorded."]:
+        story.append(Paragraph(f"- {escape(str(ip))}", styles["Normal"]))
+
+    story += [Spacer(1, 12), Paragraph("Detected URLs and Indicators", styles["Heading2"])]
+    for item in result["dns"] or ["No URL or indicator entries recorded."]:
+        story.append(Paragraph(f"- {escape(str(item))}", styles["Normal"]))
+
+    doc.build(story)
+    buffer.seek(0)
+    return buffer
 
 # ---------- LOGIN ----------
 @app.route("/login", methods=["GET","POST"])
@@ -189,7 +235,7 @@ def analyze():
         return redirect("/login")
 
     files = request.files.getlist("file")
-    valid_extensions = (".pcap", ".apk", ".csv", ".txt")
+    valid_extensions = (".pcap", ".pcapng", ".apk", ".csv", ".txt")
 
     result = default_data()
 
@@ -212,10 +258,12 @@ def analyze():
             file.save(path)
 
             add_live_log(f"Analyzing {filename}")
+            scan = scan_file_indicators(path, filename)
+            merge_scan_result(result, scan)
 
-            if lower_name.endswith(".pcap"):
+            if lower_name.endswith((".pcap", ".pcapng")):
                 if not looks_like_pcap(path):
-                    raise ValueError("Invalid PCAP file")
+                    raise ValueError("Invalid PCAP/PCAPNG file")
 
                 r = analyze_pcap(path)
                 result["ips"] += r["ips"]
@@ -229,11 +277,13 @@ def analyze():
                 s = extract_strings(path)
 
                 entropy = calculate_entropy(path)
-                keywords = detect_keywords(str(s["urls"]))
+                keywords = detect_keywords(str(s["urls"]) + " " + str(s.get("indicators", [])))
 
-                result["dns"] += a["dangerous"] + s["urls"] + keywords
+                result["ips"] += s.get("ips", [])
+                result["dns"] += a["dangerous"] + s["urls"] + s.get("indicators", []) + keywords
+                result["alerts"] += s.get("alerts", [])
 
-                risk = a["risk"]
+                risk = a["risk"] + s.get("risk", 0)
                 if entropy > 7: risk += 10
                 if keywords: risk += 5
                 if "mod" in filename.lower(): risk += 10
@@ -247,11 +297,15 @@ def analyze():
                 p = analyze_procmon(path)
                 result["dns"] += p["proc"]
                 result["risk"] += p["risk"]
+                if p["risk"] > 0:
+                    result["alerts"].append(f"Executable activity found in {filename}")
 
             elif lower_name.endswith(".txt"):
                 r = analyze_registry(path)
                 result["dns"] += r["registry"]
                 result["risk"] += r["risk"]
+                if r["risk"] > 0:
+                    result["alerts"].append(f"Persistence indicators found in {filename}")
 
             result["files"].append(filename)
         except Exception:
@@ -266,7 +320,8 @@ def analyze():
     if len(result["ips"]) > 3:
         result["alerts"].append("Suspicious Connections")
 
-    result["level"] = "HIGH" if result["risk"]>20 else "MEDIUM" if result["risk"]>10 else "LOW"
+    result["risk"] = min(result["risk"], 100)
+    result["level"] = classify_risk(result["risk"])
     result["ip_count"] = len(dict.fromkeys(result["ips"]))
     result["indicator_count"] = len(dict.fromkeys(result["dns"]))
     result["ips"] = list(dict.fromkeys(result["ips"]))[:10]
@@ -324,7 +379,7 @@ def reports():
     if not require_login():
         return redirect("/login")
 
-    return render_template("reports.html", report_available=os.path.exists(REPORT_PATH))
+    return render_template("reports.html", data=get_last_result(), report_available=True)
 
 
 @app.route("/report.pdf")
@@ -332,10 +387,13 @@ def report():
     if not require_login():
         return redirect("/login")
 
-    if not os.path.exists(REPORT_PATH):
-        abort(404)
-
-    return send_file(REPORT_PATH, as_attachment=True)
+    report_buffer = generate_pdf_report(get_last_result())
+    return send_file(
+        report_buffer,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name="MAAD_Analysis_Report.pdf",
+    )
 
 
 if __name__ == "__main__":
