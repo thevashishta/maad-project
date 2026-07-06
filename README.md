@@ -1,7 +1,7 @@
 # 🛡️ MAAD – Malware Analysis and Detection Platform
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
-![Flask](https://img.shields.io/badge/Flask-Web%20Framework-black)
+![Flask](https://img.shields.io/badge/Flask-Web%20Framework-black)  
 ![SQLite](https://img.shields.io/badge/Database-SQLite-green)
 ![License](https://img.shields.io/badge/License-MIT-orange)
 ![Status](https://img.shields.io/badge/Status-Active-success)
